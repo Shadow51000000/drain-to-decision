@@ -59,11 +59,30 @@ td.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .note{font-size:13px;color:var(--mute);margin:10px 0 0}
 @media(max-width:600px){table{font-size:13px}}
 @media(prefers-reduced-motion:reduce){.rain{animation:none}.toast{transition:none}}
+.how{margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px 14px}
+.how summary{cursor:pointer;font-weight:800;font-size:17px;padding:10px 0;min-height:44px;display:flex;align-items:center;gap:10px}
+.how ol{margin:0 0 12px;padding-left:20px;color:var(--ink)}.how li{margin:6px 0}.how li b{color:var(--water)}
+.tour{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.cap{margin-top:14px;min-height:56px;padding:12px 14px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);font-weight:600;display:flex;gap:10px;align-items:center}
+.cap .tag{flex:none;font-size:12px;font-weight:800;padding:3px 8px;border-radius:6px;background:var(--water);color:#06222e}
+.cap.alert{border-color:var(--hot)}.cap.alert .tag{background:var(--hot);color:#1a0a04}
 </style></head><body>
 <div class="band">
 <h1>Drain-to-Decision</h1>
 <p class="sub">One rainy school morning, two outcomes. Sensors find clogged drains the night before, then turn live drain levels into the share of students whose route to school will flood, before anyone leaves home.</p>
 
+
+<details class="how" id="how" open><summary>How to use this simulation</summary>
+<div class="tour" style="margin:0 0 10px"><button id="tourBtn" class="pri">▶ Guided demo</button><span class="note" style="margin:0">About 35 seconds. Good for screen recording.</span></div>
+<ol>
+<li><b>Fastest way:</b> press <b>Guided demo</b>. It runs everything for you and explains each moment in the caption bar.</li>
+<li><b>Evening before:</b> tap <b>Run drain check</b>. Sensors time how fast each drain empties; clogged drains get an orange dashed ring and their drain-down time. You can tap any drain to clog or clear it first.</li>
+<li><b>Choose the rain</b> and the school's rule (the share of students with flooded routes that should trigger a suspension).</li>
+<li><b>Play the morning</b> with the button below or the play bar at the bottom. Watch drains fill, streets flood, and routes from each purok to the school turn red.</li>
+<li><b>Compare</b> the two towns: on a computer they run side by side; on a phone, switch with the "Without / With" buttons. The table at the bottom sums up the result.</li>
+</ol>
+</details>
+<div class="cap" id="cap" aria-live="polite"><span class="tag" id="capTag">READY</span><span id="capTxt">Press Guided demo, or set things up yourself below.</span></div>
 <div class="setup">
  <div class="card"><h2><span class="n">1</span>Evening before</h2><p>Tap any drain to clog or clear it. Then let the sensors time how fast each drain empties.</p><button id="check" class="pri">Run drain check</button></div>
  <div class="card"><h2><span class="n">2</span>Rain and rule</h2>
@@ -71,6 +90,7 @@ td.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   <label style="margin-top:8px">Suspend if at least <b id="thv">30%</b> of students face flooded routes<input id="th" type="range" min="10" max="60" step="5" value="30"></label></div>
  <div class="card"><h2><span class="n">3</span>Play the morning</h2><p>02:00 to 09:00. Students leave home at 06:00. Press play or drag the timeline at the bottom.</p><button id="play2" class="pri">▶ Play morning</button></div>
 </div>
+
 
 <div class="seg" role="group" aria-label="Which town to show"><button id="sOff" aria-pressed="false">Without system</button><button id="sOn" aria-pressed="true">With system</button></div>
 <div class="maps">
@@ -215,7 +235,7 @@ function render(){if(!res)return;const f=res.on.frames[k],t=f.t;
   $('clock').textContent=fmt(t);$('rainv').textContent=Math.round(f.rain)+' mm/h rain';$('scrub').value=k;
   const d=res.on.decision,on=d&&t>=d.t&&t<d.t+60;$('toast').classList.toggle('on',!!on);
   if(d)$('toastT').textContent=`${fmt(d.t)}: Suspend classes today. Forecast shows ${Math.round(d.proj*100)}% of students on flooded routes by 08:00. Students have not left home yet.`;
-  log(t)}
+  log(t);if(touring||timer)tourCaption()}
 function log(t){const o=[];
   o.push([0,checked?`Evening: sensors flagged ${Object.values(clogs).filter(c=>c>.5).length} slow drains; crews cleared them (with system).`:'Evening: drain check not run yet. Tap "Run drain check".']);
   [['Without',res.off],['With',res.on]].forEach(([n,R])=>{const fr=R.frames.find(x=>x.a>0);if(fr&&fr.t<=t)o.push([fr.t,`${fmt(fr.t)} ${n}: first route floods.`]);
@@ -228,9 +248,9 @@ function summary(){const row=(l,a,b)=>`<tr><td>${l}</td><td class="r">${a}</td><
   const dec=R=>R.decision?fmt(R.decision.t):'Not needed',pk=R=>Math.round(Math.max(...R.frames.map(f=>f.a))*100)+'%',
   first=R=>{const f=R.frames.find(x=>x.a>0);return f?fmt(f.t):'Never'};
   $('cmp').innerHTML=row('Suspension decision',dec(res.off),dec(res.on))+row('Decided before students leave',res.off.decision&&res.off.decision.t<=360?'Yes':'No',res.on.decision?(res.on.decision.t<=360?'Yes':'No'):'—')+row('First route floods',first(res.off),first(res.on))+row('Peak students on flooded routes',pk(res.off),pk(res.on))+row('Students caught on flooded roads',caught(res.off),caught(res.on))}
-function stop(){clearInterval(timer);timer=null;$('play').textContent='▶';$('play2').textContent='▶ Play morning'}
+function stop(){clearInterval(timer);timer=null;touring=false;$('play').textContent='▶';$('play2').textContent='▶ Play morning'}
 function play(){if(timer)return stop();if(k>=res.on.frames.length-1)k=0;$('play').textContent='❚❚';$('play2').textContent='❚❚ Pause';
-  timer=setInterval(()=>{if(k>=res.on.frames.length-1)return stop();k++;render()},170/speed)}
+  timer=setInterval(()=>{if(k>=res.on.frames.length-1)return stop();k++;render();if(touring){const t=res.on.frames[k].t,hit=[res.on.decision&&res.on.decision.t,res.off.decision&&res.off.decision.t,360].includes(t);if(hit){clearInterval(timer);setTimeout(()=>{if(touring){touring=false;timer=null;touring=true;play()}},3000)}}},170/speed)}
 $('play').onclick=play;$('play2').onclick=play;
 $('spd').onclick=()=>{speed=speed===1?2:1;$('spd').textContent=speed+'×';if(timer){stop();play()}};
 $('scrub').oninput=e=>{stop();k=+e.target.value;render()};
@@ -246,6 +266,28 @@ function toggle(i){if(i===SCHOOL)return;clogs[i]=(clogs[i]||0)>.5?0:.8;checked=f
   s.addEventListener('keydown',e=>{const g=e.target.closest('g[data-i]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggle(+g.dataset.i)}})});
 document.addEventListener('keydown',e=>{if(e.key===' '&&!e.target.closest('button,select,input,g')){e.preventDefault();play()}});
 const ro=new ResizeObserver(()=>render());ro.observe($('mOn'));ro.observe($('mOff'));
+
+let tour=null;
+function cap(tag,txt,alert){$('capTag').textContent=tag;$('capTxt').textContent=txt;$('cap').classList.toggle('alert',!!alert)}
+function tourCaption(){const t=res.on.frames[k].t,on=res.on.decision,off=res.off.decision,fo=res.off.frames.find(x=>x.a>0);
+  const ev=[[120,'02:00','Habagat rain starts. Both towns look the same, except the drains the sensors cleared last night.']];
+  if(on)ev.push([on.t,fmt(on.t),`WITH the system: forecast shows ${Math.round(on.proj*100)}% of students on flooded routes by 08:00. SMS sent to the school head and LGU. Nobody has left home yet.`,1]);
+  if(fo)ev.push([fo.t,fmt(fo.t),'WITHOUT the system: clogged drains overflow and the first route to school floods.',1]);
+  ev.push([360,'06:00','Students leave home. In the town without the system, no decision has been made yet.']);
+  if(off)ev.push([off.t,fmt(off.t),'WITHOUT the system: suspension finally announced, after students are already on flooded roads.',1]);
+  ev.sort((a,b)=>a[0]-b[0]);let cur=null;for(const e of ev)if(t>=e[0])cur=e;if(!cur)return;cap(cur[1],cur[2],cur[3]);
+  if(touring&&innerWidth<900){const want=cur[2].startsWith('WITHOUT')?'off':cur[2].startsWith('WITH ')?'on':null;
+    if(want&&want!==show){show=want;$('sOn').setAttribute('aria-pressed',want==='on');$('sOff').setAttribute('aria-pressed',want==='off');
+      if(want==='on'){$('pOn').removeAttribute('data-hide');$('pOff').setAttribute('data-hide','')}else{$('pOff').removeAttribute('data-hide');$('pOn').setAttribute('data-hide','')}}}}
+function runTour(){stop();if(tour){clearTimeout(tour);}
+  $('rain').value='1.2';$('th').value=30;$('thv').textContent='30%';clogs={...DEFAULT_CLOGS};checked=false;$('check').textContent='Run drain check';k=0;compute();render();
+  document.querySelector('.maps').scrollIntoView({behavior:'smooth',block:'start'});
+  cap('EVENING','Sensors in every drain time how fast it empties after the evening rain. Brown grates are clogged drains.');
+  tour=setTimeout(()=>{checked=true;$('check').textContent='Drains checked ✓';render();
+    cap('EVENING','Three drains empty too slowly and are flagged (orange rings). Crews clear them tonight. The town without the system never finds out.');
+    tour=setTimeout(()=>{if(innerWidth<900)setShow('on');speed=1;$('spd').textContent='1×';touring=true;play()},5000)},4000)}
+let touring=false;
+$('tourBtn').onclick=runTour;
 compute();render();
 }
 </script></body></html>
