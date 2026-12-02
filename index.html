@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drain-to-Decision Simulation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a DRRM operations room at 4 AM in a habagat storm: calm, sharp, urgent only when it matters
+   IDEA: two lit-up flood-ops maps of the same barangay, side by side, same rain, different decisions
+   PICTURE: drains as gauges filling with water, streets flooding blue, routes turning red, an SMS alert popping in
+   COLOUR and TYPE: storm slate night (both themes), rain cyan water, signal coral for clogs/alerts, green for open routes; Archivo
+   LAYOUT: title + setup, twin maps (one with toggle on phones), sticky timeline, results, log */
+:root{color-scheme:dark;--bg:#0c171c;--panel:#12222a;--panel2:#183039;--ink:#e9f2f4;--mute:#93aab2;--line:#26414b;--road:#223a44;--water:#4cc3ff;--deep:#1f86d6;--hot:#ff6b3d;--bad:#ff4d6d;--ok:#3ddc84}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#16323c 0,transparent 60%),var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;padding-bottom:96px}
+.band{max-width:1240px;margin:0 auto;padding:clamp(18px,3vw,36px) max(4vw,14px) 0}
+h1{font-size:clamp(28px,4.4vw,48px);line-height:1.05;margin:0 0 8px;font-weight:800;text-wrap:balance}
+h2{font-size:18px;margin:0 0 8px}
+.sub{color:var(--mute);margin:0;max-width:68ch}
+.setup{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}
+@media(max-width:760px){.setup{grid-template-columns:minmax(0,1fr)}.setup .card:nth-child(3){display:none}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card p{margin:2px 0 10px;color:var(--mute);font-size:14px}
+.n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--water);color:#06222e;font-weight:800;font-size:14px;margin-right:6px}
+button,select{font:600 16px Archivo,sans-serif;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer}
+button.pri{background:var(--water);color:#06222e;border-color:var(--water)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+select{width:100%}
+label{font-size:14px;color:var(--mute);display:block}
+input[type=range]{width:100%;accent-color:var(--water);min-height:30px}
+.maps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+.seg{display:none;margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px}
+.seg button{flex:1;border:0;background:transparent}.seg button[aria-pressed=true]{background:var(--panel2);box-shadow:inset 0 0 0 1px var(--line)}
+@media(max-width:899px){.maps{grid-template-columns:minmax(0,1fr)}.seg{display:flex}.maps .panel[data-hide]{display:none}}
+.panel{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px 0}
+.ph b{font-size:17px}.chip{font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--panel2);color:var(--mute);white-space:nowrap}
+.chip.bad{background:rgba(255,77,109,.16);color:var(--bad)}.chip.ok{background:rgba(61,220,132,.14);color:var(--ok)}.chip.hot{background:rgba(255,107,61,.18);color:var(--hot)}
+.mapwrap{position:relative}.mapwrap svg{display:block;width:100%;height:auto}
+.rain{position:absolute;inset:0;pointer-events:none;opacity:0;background:repeating-linear-gradient(100deg,transparent 0 11px,rgba(160,220,255,.20) 11px 12px);background-size:48px 48px;animation:fall .45s linear infinite}
+@keyframes fall{to{background-position:-8px 48px}}
+.pf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:0 14px 14px;align-items:center}
+.meter{height:10px;background:var(--road);border-radius:6px;overflow:hidden}.meter i{display:block;height:100%;background:var(--water);transition:width .15s}
+.meter.bad i{background:var(--bad)}
+.pf b{font-variant-numeric:tabular-nums;font-size:20px}
+.toast{position:absolute;left:12px;right:12px;bottom:10px;background:#f4fbfd;color:#0c171c;border-radius:14px;padding:10px 12px;box-shadow:0 12px 30px rgba(0,0,0,.45);transform:translateY(12px);opacity:0;transition:.35s;pointer-events:none;font-size:14px}
+.toast.on{transform:none;opacity:1}.toast small{display:block;color:#4a636b;font-weight:700;font-size:12px}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:rgba(12,23,28,.92);backdrop-filter:blur(8px);border-top:1px solid var(--line)}
+.bar .in{max-width:1240px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:10px max(4vw,14px)}
+.clock{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;min-width:4.6ch}
+.rainv{font-size:13px;color:var(--mute);white-space:nowrap}
+.bar input{flex:1}
+@media(max-width:600px){.clock{font-size:24px}.rainv{display:none}#spd{display:none}}
+.below{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;margin-top:14px}
+@media(max-width:899px){.below{grid-template-columns:minmax(0,1fr)}}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-size:13px;font-weight:600}
+td.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.log{margin:0;padding-left:18px;font-size:14px}.log li{margin:4px 0}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin-top:12px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0}
+@media(max-width:600px){table{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.rain{animation:none}.toast{transition:none}}
+</style></head><body>
+<div class="band">
+<h1>Drain-to-Decision</h1>
+<p class="sub">One rainy school morning, two outcomes. Sensors find clogged drains the night before, then turn live drain levels into the share of students whose route to school will flood, before anyone leaves home.</p>
+
+<div class="setup">
+ <div class="card"><h2><span class="n">1</span>Evening before</h2><p>Tap any drain to clog or clear it. Then let the sensors time how fast each drain empties.</p><button id="check" class="pri">Run drain check</button></div>
+ <div class="card"><h2><span class="n">2</span>Rain and rule</h2>
+  <label>Rain strength<select id="rain"><option value="0.6">Light rain</option><option value="0.8">Moderate habagat</option><option value="1">Heavy habagat</option><option value="1.2" selected>Torrential</option><option value="1.4">Extreme</option></select></label>
+  <label style="margin-top:8px">Suspend if at least <b id="thv">30%</b> of students face flooded routes<input id="th" type="range" min="10" max="60" step="5" value="30"></label></div>
+ <div class="card"><h2><span class="n">3</span>Play the morning</h2><p>02:00 to 09:00. Students leave home at 06:00. Press play or drag the timeline at the bottom.</p><button id="play2" class="pri">▶ Play morning</button></div>
+</div>
+
+<div class="seg" role="group" aria-label="Which town to show"><button id="sOff" aria-pressed="false">Without system</button><button id="sOn" aria-pressed="true">With system</button></div>
+<div class="maps">
+ <section class="panel" id="pOff" data-hide><div class="ph"><b>Without system</b><span class="chip" id="cOff">Waiting</span></div>
+  <div class="mapwrap"><div class="rain"></div><svg id="mOff" role="img" aria-label="Town without the system"></svg></div>
+  <div class="pf"><div class="meter" id="mtOff"><i></i></div><b id="aOff">0%</b><span class="note" style="margin:0">Students on flooded routes</span></div></section>
+ <section class="panel" id="pOn"><div class="ph"><b>With Drain-to-Decision</b><span class="chip" id="cOn">Waiting</span></div>
+  <div class="mapwrap"><div class="rain"></div><svg id="mOn" role="img" aria-label="Town with the system"></svg>
+   <div class="toast" id="toast"><small>DRAIN-TO-DECISION · SMS TO SCHOOL HEAD AND LGU</small><span id="toastT"></span></div></div>
+  <div class="pf"><div class="meter" id="mtOn"><i></i></div><b id="aOn">0%</b><span class="note" style="margin:0">Students on flooded routes</span></div></section>
+</div>
+<div class="legend"><span><i style="background:var(--water)"></i>Water in drain (number = cm)</span><span><i style="background:var(--bad)"></i>Flooded, 20 cm or more</span><span><i style="background:#8a5a2b"></i>Clogged drain</span><span><i style="border:2px dashed var(--hot)"></i>Flagged by sensor</span><span><i style="background:var(--ok)"></i>Open route</span><span><i style="background:var(--bad)"></i>Flooded route</span></div>
+
+<div class="below">
+ <div class="card"><h2>Same rain, two mornings</h2><table><thead><tr><th>Outcome</th><th style="text-align:right">Without</th><th style="text-align:right">With</th></tr></thead><tbody id="cmp"></tbody></table>
+ <p class="note">Simulation assumptions: 5-minute steps; a street is unsafe at 20 cm of water; without the system, the announcement comes 75 minutes after flooding is first reported; with it, crews clear every flagged drain the evening before and forecasts run every 5 minutes from 04:00. Town, puroks and student numbers are sample values.</p></div>
+ <div class="card"><h2>Event log</h2><ol class="log" id="log"></ol></div>
+</div>
+</div>
+
+<div class="bar"><div class="in"><button id="play" class="pri" aria-label="Play">▶</button><span class="clock" id="clock">02:00</span><span class="rainv" id="rainv">0 mm/h</span><input id="scrub" type="range" min="0" max="84" value="0" aria-label="Timeline"><button id="spd" aria-label="Speed">1×</button></div></div>
+
+<script>
+{
+// Shared simulation model (also inlined into the page)
+const K={f:2.8,o:18,r:0.12};
+const COLS=6,ROWS=4,N=COLS*ROWS,DT=5/60; // 5-minute steps
+const T0=2*60,T1=9*60; // 02:00 to 09:00
+const SCHOOL=0;
+const HOODS=[
+ {id:'A',name:'Purok Ilog',node:23,n:420},
+ {id:'B',name:'Purok Sampaguita',node:20,n:310},
+ {id:'C',name:'Purok Mabini',node:17,n:260},
+ {id:'D',name:'Purok Riles',node:11,n:180},
+ {id:'E',name:'Purok Bagong Silang',node:5,n:150}
+];
+const DEFAULT_CLOGS={8:0.85,15:0.8,14:0.75};
+function route(from){ // walk left along row, then up column, to school at (0,0)
+  let r=Math.floor(from/COLS),c=from%COLS,p=[from];
+  while(c>0){c--;p.push(r*COLS+c)} while(r>0){r--;p.push(r*COLS+c)} return p;
+}
+HOODS.forEach(h=>h.route=route(h.node));
+function rainAt(t,scale){ // habagat morning profile, mm/h
+  const h=t/60; let base= h<3?12: h<4?25: h<5.5?38: h<7.5?55: 35;
+  return base*scale;
+}
+function lowerNeighbour(i){const r=Math.floor(i/COLS),c=i%COLS;
+  const opts=[];if(c<COLS-1)opts.push(i+1);if(r<ROWS-1)opts.push(i+COLS);
+  return opts.length?opts[(r+c)%opts.length]:-1}
+function step(d,clog,rain){
+  const nd=d.slice();
+  for(let i=0;i<N;i++){
+    const r=Math.floor(i/COLS),c=i%COLS;
+    const inflow=rain*0.1*K.f*DT;            // cm of water reaching street
+    const cap=10*(1-(clog[i]||0))*DT;       // cm/h the drain removes
+    nd[i]+=inflow-cap;
+  }
+  for(let i=0;i<N;i++){ // overflow runs downhill
+    const j=lowerNeighbour(i); if(j<0)continue;
+    const extra=Math.max(0,nd[i]-K.o)*K.r; nd[i]-=extra; nd[j]+=extra;
+  }
+  // outfall: lowest corner node drains to river
+  nd[N-1]=Math.max(0,nd[N-1]-25*DT);
+  for(let i=0;i<N;i++) nd[i]=Math.min(90,Math.max(0,nd[i]));
+  return nd;
+}
+const FLOOD=20; // cm: route counted as unsafe (simulation assumption)
+function affected(d){let s=0,tot=0;
+  HOODS.forEach(h=>{tot+=h.n;if(h.route.some(i=>d[i]>=FLOOD))s+=h.n});return s/tot}
+function run(opt){ // opt:{scale,clogs,threshold,system}
+  const clog={...opt.clogs};
+  if(opt.system) for(const k in clog) clog[k]=0.1; // crew cleared flagged drains overnight
+  let d=new Array(N).fill(0),frames=[],decision=null;
+  const DEPART=6*60, DELAY=75;
+  let observedAt=null;
+  for(let t=T0;t<=T1;t+=5){
+    const a=affected(d);
+    frames.push({t,d,a,rain:rainAt(t,opt.scale)});
+    if(opt.system&&decision===null&&t>=4*60&&t<=DEPART){
+      // project to 06:30 with the rain forecast
+      let pd=d.slice();for(let u=t;u<8*60;u+=5)pd=step(pd,clog,rainAt(u,opt.scale));
+      const pa=affected(pd);
+      if(pa>=opt.threshold)decision={t,proj:pa,how:'forecast'};
+    }
+    if(!opt.system&&observedAt===null&&a>=opt.threshold)observedAt=t;
+    d=step(d,clog,rainAt(t,opt.scale));
+  }
+  if(!opt.system&&observedAt!==null)decision={t:observedAt+DELAY,how:'observed'};
+  return {frames,decision,clog};
+}
+
+
+const $=id=>document.getElementById(id);
+const fmt=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+let clogs={...DEFAULT_CLOGS},checked=false,res=null,k=0,timer=null,speed=1,show='on';
+function compute(){const o={scale:+$('rain').value,clogs,threshold:$('th').value/100};
+  res={off:run({...o,system:false}),on:run({...o,system:true})};$('scrub').max=res.on.frames.length-1;if(k>=res.on.frames.length)k=0;summary()}
+function geo(svg){const v=svg.clientWidth&&svg.clientWidth<520;
+  return v?{W:360,H:640,v,X:i=>48+Math.floor(i/COLS)*88,Y:i=>78+(i%COLS)*92,r:17,fs:13}
+          :{W:620,H:420,v,X:i=>58+(i%COLS)*92,Y:i=>82+Math.floor(i/COLS)*94,r:18,fs:12}}
+function draw(svg,R,sys){
+  const g=geo(svg),{X,Y,r}=g,f=R.frames[k],cl=sys?R.clog:clogs;
+  svg.setAttribute('viewBox',`0 0 ${g.W} ${g.H}`);
+  let s='<defs>';for(let i=0;i<N;i++)s+=`<clipPath id="c${sys?1:0}_${i}"><circle cx="${X(i)}" cy="${Y(i)}" r="${r-3}"/></clipPath>`;s+='</defs>';
+  const seg=(a,b)=>{const d=(f.d[a]+f.d[b])/2;
+    s+=`<line x1="${X(a)}" y1="${Y(a)}" x2="${X(b)}" y2="${Y(b)}" stroke="var(--road)" stroke-width="18" stroke-linecap="round"/>`;
+    if(d>2)s+=`<line x1="${X(a)}" y1="${Y(a)}" x2="${X(b)}" y2="${Y(b)}" stroke="${d>=FLOOD?'var(--bad)':'var(--water)'}" stroke-opacity="${Math.min(.85,d/26)}" stroke-width="12" stroke-linecap="round"/>`};
+  for(let i=0;i<N;i++){if(i%COLS<COLS-1)seg(i,i+1);if(i<N-COLS)seg(i,i+COLS)}
+  HOODS.forEach(h=>{const bad=h.route.some(i=>f.d[i]>=FLOOD);
+    s+=`<polyline points="${h.route.map(i=>X(i)+','+Y(i)).join(' ')}" fill="none" stroke="${bad?'var(--bad)':'var(--ok)'}" stroke-width="2.5" stroke-dasharray="5 6" opacity=".9"/>`;
+    const x=X(h.node),y=Y(h.node),last=h.node%COLS===COLS-1, nm=h.name.replace('Purok ','');
+    let ix,iy,tx,ty,an;
+    if(g.v){ if(last){ix=0;iy=30;tx=x;ty=y+54;an='middle'} else {ix=-30;iy=0;tx=x+18;ty=y-30;an='end'} }
+    else { ix=0;iy=-30;ty=y-46; an=x>g.W*.8?'end':'middle'; tx=an==='end'?x+14:x }
+    s+=`<path d="M-9 -2 L0 -10 L9 -2 V8 H-9Z" fill="${bad?'var(--bad)':'var(--ok)'}" transform="translate(${x+ix},${y+iy})"/>`;
+    const lab=(g.v&&last)?`<tspan x="${tx}">${nm}</tspan><tspan x="${tx}" dy="15">${h.n}</tspan>`:`${nm} · ${h.n}`;
+    s+=`<text x="${tx}" y="${ty}" font-size="${g.fs}" fill="var(--ink)" text-anchor="${an}" font-weight="600" stroke="var(--panel)" stroke-width="4" paint-order="stroke">${lab}</text>`});
+  // school
+  s+=`<g transform="translate(${X(0)},${Y(0)-(g.v?44:48)})"><path d="M-34 -2 L0 -18 L34 -2Z" fill="var(--water)"/><rect x="-30" y="-2" width="60" height="24" rx="3" fill="var(--water)"/><text y="15" font-size="11" text-anchor="middle" fill="#06222e" font-weight="800">SCHOOL</text></g>`;
+  s+=`<text x="${X(N-1)+(g.v?30:26)}" y="${Y(N-1)+(g.v?-24:5)}" font-size="${g.fs-1}" fill="var(--mute)" text-anchor="${g.v?'middle':'start'}">outfall</text>`;
+  for(let i=0;i<N;i++){const d=f.d[i],c=(cl[i]||0)>0.5,fl=sys&&checked&&(clogs[i]||0)>0.5,lvl=Math.min(1,d/30),x=X(i),y=Y(i);
+    s+=`<g data-i="${i}" tabindex="0" role="button" aria-label="Drain ${i+1}: ${Math.round(d)} cm" style="cursor:pointer">`;
+    if(fl)s+=`<circle cx="${x}" cy="${y}" r="${r+6}" fill="none" stroke="var(--hot)" stroke-width="2.5" stroke-dasharray="4 4"/>`;
+    s+=`<circle cx="${x}" cy="${y}" r="${r}" fill="#0a1418" stroke="${d>=FLOOD?'var(--bad)':'#3a5a66'}" stroke-width="${d>=FLOOD?3.5:2}"/>`;
+    if(lvl>0)s+=`<rect clip-path="url(#c${sys?1:0}_${i})" x="${x-r}" y="${y+r-3-lvl*(2*r-6)}" width="${2*r}" height="${2*r}" fill="${d>=FLOOD?'var(--bad)':'var(--water)'}"/>`;
+    if(c)s+=`<g stroke="#c08a54" stroke-width="3"><line x1="${x-7}" y1="${y-6}" x2="${x+7}" y2="${y-6}"/><line x1="${x-7}" y1="${y}" x2="${x+7}" y2="${y}"/><line x1="${x-7}" y1="${y+6}" x2="${x+7}" y2="${y+6}"/></g>`;
+    else if(d>=3)s+=`<text x="${x}" y="${y+4}" font-size="11" font-weight="800" text-anchor="middle" fill="#fff">${Math.round(d)}</text>`;
+    if(fl&&d<1)s+=`<text x="${x}" y="${y+r+18}" font-size="11" text-anchor="middle" fill="var(--hot)" font-weight="700">${Math.round(20/(1-clogs[i]))} min</text>`;
+    s+='</g>'}
+  svg.innerHTML=s;
+  svg.parentElement.querySelector('.rain').style.opacity=Math.min(1,f.rain/45);
+}
+function chip(el,R,sys,t){const d=R.decision;el.className='chip';
+  if(d&&t>=d.t){el.classList.add(sys?'hot':'bad');el.textContent=(sys?'Recommended ':'Suspended ')+fmt(d.t)}
+  else if(R.frames[k].a>0){el.classList.add('bad');el.textContent='Routes flooding'}
+  else if(t>=360){el.classList.add('ok');el.textContent='Classes on, routes open'}
+  else el.textContent=sys?'Watching drains':'No live data'}
+function render(){if(!res)return;const f=res.on.frames[k],t=f.t;
+  draw($('mOff'),res.off,false);draw($('mOn'),res.on,true);
+  [['Off',res.off,false],['On',res.on,true]].forEach(([n,R,sys])=>{const a=R.frames[k].a;
+    $('a'+n).textContent=Math.round(a*100)+'%';$('mt'+n).firstElementChild.style.width=a*100+'%';$('mt'+n).classList.toggle('bad',a>0);chip($('c'+n),R,sys,t)});
+  $('clock').textContent=fmt(t);$('rainv').textContent=Math.round(f.rain)+' mm/h rain';$('scrub').value=k;
+  const d=res.on.decision,on=d&&t>=d.t&&t<d.t+60;$('toast').classList.toggle('on',!!on);
+  if(d)$('toastT').textContent=`${fmt(d.t)}: Suspend classes today. Forecast shows ${Math.round(d.proj*100)}% of students on flooded routes by 08:00. Students have not left home yet.`;
+  log(t)}
+function log(t){const o=[];
+  o.push([0,checked?`Evening: sensors flagged ${Object.values(clogs).filter(c=>c>.5).length} slow drains; crews cleared them (with system).`:'Evening: drain check not run yet. Tap "Run drain check".']);
+  [['Without',res.off],['With',res.on]].forEach(([n,R])=>{const fr=R.frames.find(x=>x.a>0);if(fr&&fr.t<=t)o.push([fr.t,`${fmt(fr.t)} ${n}: first route floods.`]);
+    if(R.decision&&R.decision.t<=t)o.push([R.decision.t,`${fmt(R.decision.t)} ${n}: ${n==='With'?'suspension recommended':'late suspension announced'}.`])});
+  if(t>=360)o.push([360,'06:00 Students leave home.']);
+  o.sort((a,b)=>a[0]-b[0]);$('log').innerHTML=o.map(x=>`<li>${x[1]}</li>`).join('')}
+function caught(R){const d=R.decision;if(d&&d.t<=360)return 0;const at=d?d.t:420,f=R.frames.find(x=>x.t>=at)||R.frames.at(-1);
+  return HOODS.filter(h=>h.route.some(i=>f.d[i]>=FLOOD)).reduce((a,h)=>a+h.n,0)}
+function summary(){const row=(l,a,b)=>`<tr><td>${l}</td><td class="r">${a}</td><td class="r">${b}</td></tr>`;
+  const dec=R=>R.decision?fmt(R.decision.t):'Not needed',pk=R=>Math.round(Math.max(...R.frames.map(f=>f.a))*100)+'%',
+  first=R=>{const f=R.frames.find(x=>x.a>0);return f?fmt(f.t):'Never'};
+  $('cmp').innerHTML=row('Suspension decision',dec(res.off),dec(res.on))+row('Decided before students leave',res.off.decision&&res.off.decision.t<=360?'Yes':'No',res.on.decision?(res.on.decision.t<=360?'Yes':'No'):'—')+row('First route floods',first(res.off),first(res.on))+row('Peak students on flooded routes',pk(res.off),pk(res.on))+row('Students caught on flooded roads',caught(res.off),caught(res.on))}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='▶';$('play2').textContent='▶ Play morning'}
+function play(){if(timer)return stop();if(k>=res.on.frames.length-1)k=0;$('play').textContent='❚❚';$('play2').textContent='❚❚ Pause';
+  timer=setInterval(()=>{if(k>=res.on.frames.length-1)return stop();k++;render()},170/speed)}
+$('play').onclick=play;$('play2').onclick=play;
+$('spd').onclick=()=>{speed=speed===1?2:1;$('spd').textContent=speed+'×';if(timer){stop();play()}};
+$('scrub').oninput=e=>{stop();k=+e.target.value;render()};
+$('rain').onchange=()=>{compute();render()};
+$('th').oninput=e=>{$('thv').textContent=e.target.value+'%';compute();render()};
+$('check').onclick=()=>{checked=true;$('check').textContent='Drains checked ✓';stop();k=0;render()};
+function setShow(v){show=v;$('sOn').setAttribute('aria-pressed',v==='on');$('sOff').setAttribute('aria-pressed',v==='off');
+  if(v==='on'){$('pOn').removeAttribute('data-hide');$('pOff').setAttribute('data-hide','')}else{$('pOff').removeAttribute('data-hide');$('pOn').setAttribute('data-hide','')}render()}
+$('sOn').onclick=()=>setShow('on');$('sOff').onclick=()=>setShow('off');
+function toggle(i){if(i===SCHOOL)return;clogs[i]=(clogs[i]||0)>.5?0:.8;checked=false;$('check').textContent='Run drain check';stop();k=0;compute();render()}
+['mOff','mOn'].forEach(id=>{const s=$(id);
+  s.addEventListener('click',e=>{const g=e.target.closest('g[data-i]');if(g)toggle(+g.dataset.i)});
+  s.addEventListener('keydown',e=>{const g=e.target.closest('g[data-i]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggle(+g.dataset.i)}})});
+document.addEventListener('keydown',e=>{if(e.key===' '&&!e.target.closest('button,select,input,g')){e.preventDefault();play()}});
+const ro=new ResizeObserver(()=>render());ro.observe($('mOn'));ro.observe($('mOff'));
+compute();render();
+}
+</script></body></html>
